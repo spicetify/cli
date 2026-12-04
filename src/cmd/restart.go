@@ -96,7 +96,11 @@ func SpotifyStart(flags ...string) {
 		exec.Command(filepath.Join(spotifyPath, "spotify"), flags...).Start()
 	case "darwin":
 		// spotifyPath points to the app bundle's Contents/Resources directory.
-		bundle, err := filepath.Abs(filepath.Join(spotifyPath, "..", ".."))
+		resolvedPath, err := filepath.EvalSymlinks(spotifyPath)
+		if err != nil {
+			utils.Fatal(fmt.Errorf("could not resolve Spotify bundle: %w", err))
+		}
+		bundle, err := filepath.Abs(filepath.Join(resolvedPath, "..", ".."))
 		if err != nil {
 			utils.Fatal(fmt.Errorf("could not resolve Spotify bundle: %w", err))
 		}
