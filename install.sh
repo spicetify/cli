@@ -155,11 +155,6 @@ case $SHELL in
     *) notfound ;;
 esac
 
-case ":$PATH:" in
-    *":$spicetify_install:"*) ;;
-    *) export PATH="$spicetify_install:$PATH" ;;
-esac
-
 echo
 log "spicetify v$tag was installed successfully to $spicetify_install"
 if [ -n "${shellrc:-}" ] && [ -f "$shellrc" ]; then
@@ -176,5 +171,9 @@ if [ "$choice" = "N" ] || [ "$choice" = "n" ]; then
     echo "spicetify Marketplace installation aborted"
     exit 0
 fi
+
+log "Preparing Spotify for Marketplace installation"
+"$exe" --no-restart auto
+
 echo "Starting the spicetify Marketplace installation script.."
-curl -fsSL "https://raw.githubusercontent.com/spicetify/spicetify-marketplace/main/resources/install.sh" | sh
+curl -fsSL "https://raw.githubusercontent.com/spicetify/spicetify-marketplace/main/resources/install.sh" | PATH="$spicetify_install:$PATH" sh

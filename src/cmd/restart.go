@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,28 +38,34 @@ func SpotifyKill() error {
 }
 
 func killSpotifyDarwin(run func(string, ...string) error) error {
-	if err := run("pkill", "-x", "Spotify"); err != nil {
-		var exitError *exec.ExitError
-		if !errors.As(err, &exitError) || exitError.ExitCode() != 1 {
+	match := []string{"-x", "-u", strconv.Itoa(os.Geteuid()), "Spotify"}
+	for _, signal := range []string{"-TERM", "-KILL"} {
+		err := run("pkill", append([]string{signal}, match...)...)
+		if err != nil && !noProcessMatch(err) {
 			return fmt.Errorf("could not stop Spotify: %w", err)
 		}
-	}
 
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		err := run("pgrep", "-x", "Spotify")
-		if err != nil {
-			var exitError *exec.ExitError
-			if errors.As(err, &exitError) && exitError.ExitCode() == 1 {
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			err := run("pgrep", match...)
+			if noProcessMatch(err) {
 				return nil
 			}
-			return fmt.Errorf("could not check whether Spotify exited: %w", err)
+			if err != nil {
+				return fmt.Errorf("could not check whether Spotify exited: %w", err)
+			}
+			if !time.Now().Before(deadline) {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("timed out waiting for Spotify to exit after 5 seconds")
-		}
-		time.Sleep(100 * time.Millisecond)
 	}
+	return errors.New("timed out waiting for Spotify to exit after force quit")
+}
+
+func noProcessMatch(err error) bool {
+	var exitError *exec.ExitError
+	return errors.As(err, &exitError) && exitError.ExitCode() == 1
 }
 
 func SpotifyStart(flags ...string) {
@@ -88,15 +95,27 @@ func SpotifyStart(flags ...string) {
 	case "linux":
 		exec.Command(filepath.Join(spotifyPath, "spotify"), flags...).Start()
 	case "darwin":
-		flags = append([]string{"-a", "/Applications/Spotify.app", "--args"}, flags...)
-		exec.Command("open", flags...).Start()
+		// spotifyPath points to the app bundle's Contents/Resources directory.
+		bundle, err := filepath.Abs(filepath.Join(spotifyPath, "..", ".."))
+		if err != nil {
+			utils.Fatal(fmt.Errorf("could not resolve Spotify bundle: %w", err))
+		}
+		args := []string{"-n", "-a", bundle}
+		if len(flags) > 0 {
+			args = append(args, "--args")
+			args = append(args, flags...)
+		}
+		launch := exec.Command("open", args...)
+		launch.Stderr = os.Stderr
+		if err := launch.Run(); err != nil {
+			utils.Fatal(fmt.Errorf("could not open Spotify at %q: %w", bundle, err))
+		}
 	}
 }
 
 func SpotifyRestart(flags ...string) {
 	if err := SpotifyKill(); err != nil {
-		utils.PrintError("Could not restart Spotify: " + err.Error())
-		return
+		utils.Fatal(fmt.Errorf("could not restart Spotify: %w", err))
 	}
 	SpotifyStart(flags...)
 }
