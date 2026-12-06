@@ -1034,7 +1034,7 @@ declare namespace Spicetify {
 		 *
 		 * @param baseUri The first URI to compare.
 		 * @param refUri The second URI to compare.
-		 * @return Whether they shared idenitity
+		 * @return Whether they shared identity
 		 */
 		static isSameIdentity(baseUri: URI | string, refUri: URI | string): boolean;
 
@@ -1380,11 +1380,11 @@ declare namespace Spicetify {
 			 */
 			renderInline?: boolean;
 			/**
-			 * Determins what will trigger the context menu. For example, a click, or a right-click
+			 * Determines what will trigger the context menu. For example, a click, or a right-click
 			 */
 			trigger?: "click" | "right-click";
 			/**
-			 * Determins is the context menu should open or toggle when triggered
+			 * Determines is the context menu should open or toggle when triggered
 			 */
 			action?: "toggle" | "open";
 			/**
@@ -2103,7 +2103,7 @@ declare namespace Spicetify {
 		function Request(query: (typeof Definitions)[Query | string], variables?: Record<string, any>, context?: Record<string, any>): Promise<any>;
 		/**
 		 * Context for GraphQL queries.
-		 * @description Used to set context for the handler and initialze it.
+		 * @description Used to set context for the handler and initialize it.
 		 */
 		const Context: Record<string, any>;
 		/**
