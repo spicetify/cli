@@ -107,26 +107,204 @@ function Get-Spicetify {
   }
 }
 
+# Name of the per-user environment registry key that holds the PATH value.
+$userEnvironmentKeyName = 'Environment'
+
+<#
+  The user PATH is written through the registry on purpose: the PATH must keep its
+  REG_EXPAND_SZ type so %NAME% references stay expandable.
+
+  [Environment]::GetEnvironmentVariable('PATH', 'User') returns the value with the
+  %NAME% references already expanded, and [Environment]::SetEnvironmentVariable()
+  stores the value as REG_SZ. Writing that pair back freezes every %NAME% entry into a
+  literal path and drops the expandable type, so a later change of the referenced
+  variable has no effect any more. `setx PATH` is even worse: it truncates the value
+  at 1024 characters.
+
+  Read the raw value with RegistryValueOptions::DoNotExpandEnvironmentNames, compare the
+  entries the way Windows sees them (expanded for REG_EXPAND_SZ, literal for REG_SZ),
+  write the raw value back with the value's own RegistryValueKind and broadcast
+  WM_SETTINGCHANGE. Open the key with
+  Registry::CurrentUser.OpenSubKey($name, $true): Get-Item returns a read-only handle.
+
+  Users who manage their PATH themselves can set SPICETIFY_INSTALL_NO_MODIFY_PATH=1
+  to skip this step.
+#>
+function Get-UserPathValue {
+  [CmdletBinding()]
+  param ()
+  process {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($userEnvironmentKeyName, $false)
+    if (-not $key -or -not ($key.GetValueNames() -contains 'Path')) {
+      return @{ Value = $null; Kind = $null }
+    }
+    $result = @{
+      Value = $key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+      Kind  = $key.GetValueKind('Path')
+    }
+    $key.Dispose()
+    $result
+  }
+}
+
+function Set-UserPathValue {
+  [CmdletBinding()]
+  param (
+    [Parameter(Mandatory = $true)] [string] $Value,
+    [Parameter(Mandatory = $true)] [Microsoft.Win32.RegistryValueKind] $Kind
+  )
+  process {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($userEnvironmentKeyName, $true)
+    if (-not $key) {
+      throw 'Cannot open the user Environment registry key for writing'
+    }
+    $key.SetValue('Path', $Value, $Kind)
+    $key.Dispose()
+  }
+}
+
+function Send-EnvironmentChange {
+  [CmdletBinding()]
+  param ()
+  begin {
+    $signature = @(
+      'using System;'
+      'using System.Runtime.InteropServices;'
+      'public static class SpicetifyEnvironment {'
+      '  [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]'
+      '  public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);'
+      '}'
+    ) -join "`n"
+  }
+  process {
+    try {
+      if (-not ([System.Management.Automation.PSTypeName] 'SpicetifyEnvironment').Type) {
+        Add-Type -TypeDefinition $signature -ErrorAction Stop
+      }
+      $result = [UIntPtr]::Zero
+      [SpicetifyEnvironment]::SendMessageTimeout([IntPtr] 0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref] $result) | Out-Null
+    }
+    catch {
+      # Broadcasting is best effort: a failure must not abort the installation.
+    }
+  }
+}
+
+function Get-PathEntryKey {
+  [CmdletBinding()]
+  param (
+    [AllowEmptyString()] [string] $Entry,
+    [bool] $Expand = $true
+  )
+  process {
+    # A REG_SZ value is not expanded by Windows, so its %NAME% references are literal text.
+    $key = $Entry
+    if ($Expand) {
+      $key = [Environment]::ExpandEnvironmentVariables($Entry)
+    }
+    # "C:\" is the root of a drive, "C:" is the current directory on that drive: keep them apart.
+    if ($key -match '^[A-Za-z]:\\$') {
+      return $key
+    }
+    $key.TrimEnd('\')
+  }
+}
+
+function Update-PathEntries {
+  [CmdletBinding()]
+  param (
+    [AllowEmptyString()] [string] $Path,
+    [string[]] $Remove = @(),
+    [string] $Add = '',
+    [bool] $Expand = $true
+  )
+  process {
+    $removal = @()
+    foreach ($entry in $Remove) {
+      if ($entry) {
+        $removal += Get-PathEntryKey -Entry $entry -Expand $Expand
+      }
+    }
+
+    $addition = ''
+    if ($Add) {
+      $addition = Get-PathEntryKey -Entry $Add -Expand $Expand
+    }
+
+    $kept = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($entry in ($Path -split ';')) {
+      if (-not $entry) {
+        continue
+      }
+      $key = Get-PathEntryKey -Entry $entry -Expand $Expand
+      if ($removal -contains $key) {
+        continue
+      }
+      $duplicated = $false
+      foreach ($existing in $kept) {
+        if ((Get-PathEntryKey -Entry $existing -Expand $Expand) -eq $key) {
+          $duplicated = $true
+          break
+        }
+      }
+      if (-not $duplicated) {
+        $kept.Add($entry)
+      }
+    }
+
+    if ($addition) {
+      $present = $false
+      foreach ($existing in $kept) {
+        if ((Get-PathEntryKey -Entry $existing -Expand $Expand) -eq $addition) {
+          $present = $true
+          break
+        }
+      }
+      if (-not $present) {
+        $kept.Add($Add)
+      }
+    }
+
+    $kept -join ';'
+  }
+}
+
 function Add-SpicetifyToPath {
   [CmdletBinding()]
   param ()
   begin {
     Write-Host -Object 'Making spicetify available in the PATH...' -NoNewline
-    $user = [EnvironmentVariableTarget]::User
-    $path = [Environment]::GetEnvironmentVariable('PATH', $user)
   }
   process {
-    $path = $path -replace "$([regex]::Escape($spicetifyOldFolderPath))\\*;*", ''
-    if ($path -notlike "*$spicetifyFolderPath*") {
-      $path = "$path;$spicetifyFolderPath"
+    if ($env:SPICETIFY_INSTALL_NO_MODIFY_PATH -and $env:SPICETIFY_INSTALL_NO_MODIFY_PATH -ne '0') {
+      Write-Host -Object 'skipped (SPICETIFY_INSTALL_NO_MODIFY_PATH is set)' -ForegroundColor 'Yellow'
+      return
     }
-  }
-  end {
-    [Environment]::SetEnvironmentVariable('PATH', $path, $user)
-    if (($env:PATH -split ';') -notcontains $spicetifyFolderPath) {
-      $env:PATH = "$env:PATH;$spicetifyFolderPath"
+    try {
+      $current = Get-UserPathValue
+      $isExpandable = $current.Kind -eq [Microsoft.Win32.RegistryValueKind]::ExpandString
+      $newPath = Update-PathEntries -Path $current.Value -Remove @($spicetifyOldFolderPath) -Add $spicetifyFolderPath -Expand $isExpandable
+      if ($current.Value -ne $newPath) {
+        # Keep the kind the value already has: upgrading a REG_SZ value to REG_EXPAND_SZ would
+        # start expanding %NAME% references that were stored literally on purpose.
+        $kind = [Microsoft.Win32.RegistryValueKind]::String
+        if ($current.Kind -eq [Microsoft.Win32.RegistryValueKind]::ExpandString) {
+          $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+        }
+        Set-UserPathValue -Value $newPath -Kind $kind
+        Send-EnvironmentChange
+      }
+      # Update the session in place so entries that only exist in the process PATH, such as an
+      # activated virtual environment, survive; the legacy folder is dropped on the way.
+      $env:PATH = Update-PathEntries -Path $env:PATH -Remove @($spicetifyOldFolderPath) -Add $spicetifyFolderPath -Expand $false
+      Write-Success
     }
-    Write-Success
+    catch {
+      Write-Unsuccess
+      Write-Warning -Message "spicetify was installed, but the PATH was not updated: $($_.Exception.Message)"
+      Write-Warning -Message 'Add the spicetify folder to the user PATH manually: System Properties -> Environment Variables.'
+      Write-Warning -Message "Folder: $spicetifyFolderPath"
+    }
   }
 }
 
