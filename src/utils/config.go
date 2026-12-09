@@ -314,10 +314,11 @@ func linuxApp() string {
 	}
 
 	for _, v := range potentialList {
-		_, err := os.Stat(filepath.Join(ReplaceEnvVarsInString(v), "Apps"))
-		_, err2 := os.Stat(filepath.Join(ReplaceEnvVarsInString(v), "spotify"))
+		dir := ReplaceEnvVarsInString(v)
+		_, err := os.Stat(filepath.Join(dir, "Apps"))
+		_, err2 := os.Stat(filepath.Join(dir, "spotify"))
 		if err == nil && err2 == nil {
-			return v
+			return dir
 		}
 	}
 

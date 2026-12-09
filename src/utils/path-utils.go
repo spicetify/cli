@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -76,13 +77,22 @@ func MigrateFolders() {
 }
 
 func ReplaceEnvVarsInString(input string) string {
-	var replacements []string
-	for _, v := range os.Environ() {
-		pair := strings.SplitN(v, "=", 2)
-		replacements = append(replacements, "$"+pair[0], pair[1])
+	type envVar struct{ name, value string }
+	var vars []envVar
+	for _, entry := range os.Environ() {
+		name, value, ok := strings.Cut(entry, "=")
+		// Windows also lists hidden per-drive entries like "=C:=C:\path"
+		if !ok || name == "" {
+			continue
+		}
+		vars = append(vars, envVar{name, value})
 	}
-	replacer := strings.NewReplacer(replacements...)
-	return replacer.Replace(input)
+	slices.SortFunc(vars, func(a, b envVar) int { return len(b.name) - len(a.name) })
+	replacements := make([]string, 0, len(vars)*2)
+	for _, v := range vars {
+		replacements = append(replacements, "$"+v.name, v.value)
+	}
+	return strings.NewReplacer(replacements...).Replace(input)
 }
 
 func GetSpicetifyFolder() string {
