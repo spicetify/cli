@@ -407,12 +407,12 @@ declare namespace Spicetify {
 			[key: string]: Array<(event?: Event) => void>;
 		};
 		/**
-		 * Convert milisecond to `mm:ss` format
-		 * @param milisecond
+		 * Convert millisecond to `mm:ss` format
+		 * @param millisecond
 		 */
-		function formatTime(milisecond: number): string;
+		function formatTime(millisecond: number): string;
 		/**
-		 * Return song total duration in milisecond.
+		 * Return song total duration in millisecond.
 		 */
 		function getDuration(): number;
 		/**
@@ -420,7 +420,7 @@ declare namespace Spicetify {
 		 */
 		function getMute(): boolean;
 		/**
-		 * Return elapsed duration in milisecond.
+		 * Return elapsed duration in millisecond.
 		 */
 		function getProgress(): number;
 		/**
@@ -478,7 +478,7 @@ declare namespace Spicetify {
 		function removeEventListener(type: string, callback: (event?: Event) => void): void;
 		/**
 		 * Seek track to position.
-		 * @param position can be in percentage (0 to 1) or in milisecond.
+		 * @param position can be in percentage (0 to 1) or in millisecond.
 		 */
 		function seek(position: number): void;
 		/**
@@ -502,13 +502,13 @@ declare namespace Spicetify {
 		 */
 		function setVolume(level: number): void;
 		/**
-		 * Seek to previous `amount` of milisecond
-		 * @param amount in milisecond. Default: 15000.
+		 * Seek to previous `amount` of millisecond
+		 * @param amount in millisecond. Default: 15000.
 		 */
 		function skipBack(amount?: number): void;
 		/**
-		 * Seek to next  `amount` of milisecond
-		 * @param amount in milisecond. Default: 15000.
+		 * Seek to next  `amount` of millisecond
+		 * @param amount in millisecond. Default: 15000.
 		 */
 		function skipForward(amount?: number): void;
 		/**
