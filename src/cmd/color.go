@@ -53,7 +53,7 @@ func initCmdColor() bool {
 
 	colorPath := filepath.Join(themeFolder, "color.ini")
 
-	colorCfg, err = ini.InsensitiveLoad(colorPath)
+	colorCfg, err = loadColorConfig(colorPath)
 	if err != nil {
 		utils.PrintError("Cannot open file " + colorPath)
 		return false
@@ -124,4 +124,8 @@ func colorChangeSuccess(field, value string) {
 
 func colorPreview(color utils.Color) string {
 	return "\x1B[48;2;" + color.TerminalRGB() + "m       \033[0m"
+}
+
+func loadColorConfig(path string) (*ini.File, error) {
+	return ini.LoadSources(ini.LoadOptions{Insensitive: true, SpaceBeforeInlineComment: true}, path)
 }
