@@ -30,7 +30,19 @@ void (async function hotloadWebpackModules() {
 
   Spicetify.React = findReactFromWebpack(require);
 
-  await waitFor(() => webpackDidCallback, 100);
+  // Webpack only runs deferred `O` callbacks on the next chunk load. If every chunk is already loaded
+  // when the callback above is registered, no further chunk load happens and it never runs. Once the
+  // client has rendered, flush the queue with `require.O()` (webpack's no-argument flush call).
+  await waitFor(() => {
+    if (!webpackDidCallback && document.querySelector(".main-view-container")) {
+      try {
+        require.O();
+      } catch {
+        // Runtime did not expose a flushable queue; keep waiting for the regular callback.
+      }
+    }
+    return webpackDidCallback;
+  }, 100);
   console.log("[spicetifyWrapper] All required webpack modules loaded");
   const inventory = getModuleInventory(require);
   const chunks = inventory.chunks;
