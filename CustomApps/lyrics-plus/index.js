@@ -194,6 +194,7 @@ class LyricsContainer extends react.Component {
       language: null,
     };
     this.currentTrackUri = "";
+    this.currentFetchToken = 0;
     this.nextTrackUri = "";
     this.availableModes = [];
     this.styleVariables = {};
@@ -329,6 +330,7 @@ class LyricsContainer extends react.Component {
   }
 
   async fetchLyrics(track, mode = -1, refresh = false) {
+    const fetchToken = ++this.currentFetchToken;
     const info = this.infoFromTrack(track);
     if (!info) {
       this.setState({ error: "No track info" });
@@ -364,6 +366,11 @@ class LyricsContainer extends react.Component {
 
       // This True when the user presses the Cache Lyrics button and saves it to localStorage.
       isCached = this.lyricsSaved(resp.uri);
+
+      // Skip setState if a newer fetchLyrics request has started since this lookup began.
+      if (fetchToken !== this.currentFetchToken) {
+        return;
+      }
 
       // In case user skips tracks too fast and multiple callbacks
       // set wrong lyrics to current track.

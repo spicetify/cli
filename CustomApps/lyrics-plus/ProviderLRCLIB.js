@@ -17,6 +17,7 @@ const ProviderLRCLIB = (() => {
       headers: {
         "x-user-agent": `spicetify v${Spicetify.Config.version} (https://github.com/spicetify/cli)`,
       },
+      signal: AbortSignal.timeout(10000),
     });
 
     if (body.status !== 200) {
