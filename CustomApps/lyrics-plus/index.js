@@ -278,6 +278,7 @@ class LyricsContainer extends react.Component {
   async tryServices(trackInfo, mode = -1) {
     const currentMode = CONFIG.modes[mode] || "";
     let finalData = { ...emptyState, uri: trackInfo.uri };
+    let firstFallback = null;
     for (const id of CONFIG.providersOrder) {
       const service = CONFIG.providers[id];
       if (spotifyVersion >= "1.2.31" && id === "genius") continue;
@@ -294,8 +295,10 @@ class LyricsContainer extends react.Component {
 
       if (data.error || (!data.karaoke && !data.synced && !data.unsynced && !data.genius)) continue;
       if (mode === -1) {
-        finalData = data;
-        return finalData;
+        if (!firstFallback) firstFallback = data;
+        const hasSynced = Array.isArray(data.synced) ? data.synced.length > 0 : !!data.synced;
+        if (hasSynced) return data;
+        continue;
       }
 
       if (!data[currentMode]) {
@@ -321,6 +324,7 @@ class LyricsContainer extends react.Component {
       return finalData;
     }
 
+    if (mode === -1) return firstFallback || finalData;
     return finalData;
   }
 
@@ -377,14 +381,15 @@ class LyricsContainer extends react.Component {
       } else if (this.state.lockMode !== -1) {
         finalMode = this.state.lockMode;
       } else {
-        // Auto switch
-        if (tempState.karaoke) {
+        // Auto switch (prefer Synced over Unsynced when both are available)
+        const hasLyrics = (v) => Array.isArray(v) ? v.length > 0 : !!v;
+        if (hasLyrics(tempState.karaoke)) {
           finalMode = KARAOKE;
-        } else if (tempState.synced) {
+        } else if (hasLyrics(tempState.synced)) {
           finalMode = SYNCED;
-        } else if (tempState.unsynced) {
+        } else if (hasLyrics(tempState.unsynced)) {
           finalMode = UNSYNCED;
-        } else if (tempState.genius) {
+        } else if (hasLyrics(tempState.genius)) {
           finalMode = GENIUS;
         }
       }
@@ -872,14 +877,15 @@ class LyricsContainer extends react.Component {
     } else if (this.state.lockMode !== -1) {
       mode = this.state.lockMode;
     } else {
-      // Auto switch
-      if (this.state.karaoke) {
+      // Auto switch (prefer Synced over Unsynced when both are available)
+      const hasLyrics = (v) => Array.isArray(v) ? v.length > 0 : !!v;
+      if (hasLyrics(this.state.karaoke)) {
         mode = KARAOKE;
-      } else if (this.state.synced) {
+      } else if (hasLyrics(this.state.synced)) {
         mode = SYNCED;
-      } else if (this.state.unsynced) {
+      } else if (hasLyrics(this.state.unsynced)) {
         mode = UNSYNCED;
-      } else if (this.state.genius) {
+      } else if (hasLyrics(this.state.genius)) {
         mode = GENIUS;
       }
     }
