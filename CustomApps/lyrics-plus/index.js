@@ -195,6 +195,7 @@ class LyricsContainer extends react.Component {
     };
     this.currentTrackUri = "";
     this.currentFetchToken = 0;
+    this.cacheVersion = {};
     this.nextTrackUri = "";
     this.availableModes = [];
     this.styleVariables = {};
@@ -296,8 +297,8 @@ class LyricsContainer extends react.Component {
 
       if (data.error || (!data.karaoke && !data.synced && !data.unsynced && !data.genius)) continue;
       if (mode === -1) {
-        if (!firstFallback) firstFallback = data;
         const hasLyrics = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
+        if (!firstFallback && (hasLyrics(data.karaoke) || hasLyrics(data.synced) || hasLyrics(data.unsynced))) firstFallback = data;
         if (hasLyrics(data.karaoke) || hasLyrics(data.synced)) return data;
         continue;
       }
@@ -337,6 +338,8 @@ class LyricsContainer extends react.Component {
       return;
     }
 
+    const startCacheVersion = this.cacheVersion[info.uri] || 0;
+
     let isCached = this.lyricsSaved(info.uri);
 
     if (CONFIG.visual.colorful) {
@@ -359,18 +362,21 @@ class LyricsContainer extends react.Component {
       this.setState({ ...emptyState, isLoading: true, isCached: false });
 
       const resp = await this.tryServices(info, mode);
+
+      // Skip CACHE write and setState if a newer fetchLyrics request or a file load
+      // has invalidated this lookup since it began.
+      if (fetchToken !== this.currentFetchToken || (this.cacheVersion[info.uri] || 0) !== startCacheVersion) {
+        return;
+      }
+
       if (resp.provider) {
         // Cache lyrics
+        this.cacheVersion[resp.uri] = (this.cacheVersion[resp.uri] || 0) + 1;
         CACHE[resp.uri] = resp;
       }
 
       // This True when the user presses the Cache Lyrics button and saves it to localStorage.
       isCached = this.lyricsSaved(resp.uri);
-
-      // Skip setState if a newer fetchLyrics request has started since this lookup began.
-      if (fetchToken !== this.currentFetchToken) {
-        return;
-      }
 
       // In case user skips tracks too fast and multiple callbacks
       // set wrong lyrics to current track.
@@ -711,6 +717,8 @@ class LyricsContainer extends react.Component {
           return;
         }
 
+        this.currentFetchToken += 1;
+        this.cacheVersion[this.currentTrackUri] = (this.cacheVersion[this.currentTrackUri] || 0) + 1;
         this.setState({ ...localLyrics, provider: "local" });
         CACHE[this.currentTrackUri] = { ...localLyrics, provider: "local", uri: this.currentTrackUri };
         this.saveLocalLyrics(this.currentTrackUri, localLyrics);
@@ -749,9 +757,12 @@ class LyricsContainer extends react.Component {
       // Debounce next track fetch
       if (!nextInfo || nextInfo.uri === this.nextTrackUri) return;
       this.nextTrackUri = nextInfo.uri;
+      const prefetchToken = this.currentFetchToken;
+      const prefetchVersion = this.cacheVersion[nextInfo.uri] || 0;
       this.tryServices(nextInfo, this.state.explicitMode).then((resp) => {
-        if (resp.provider) {
+        if (resp.provider && this.currentFetchToken === prefetchToken && (this.cacheVersion[nextInfo.uri] || 0) === prefetchVersion) {
           // Cache lyrics
+          this.cacheVersion[resp.uri] = (this.cacheVersion[resp.uri] || 0) + 1;
           CACHE[resp.uri] = resp;
         }
       });
