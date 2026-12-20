@@ -296,8 +296,8 @@ class LyricsContainer extends react.Component {
       if (data.error || (!data.karaoke && !data.synced && !data.unsynced && !data.genius)) continue;
       if (mode === -1) {
         if (!firstFallback) firstFallback = data;
-        const hasSynced = Array.isArray(data.synced) ? data.synced.length > 0 : !!data.synced;
-        if (hasSynced) return data;
+        const hasLyrics = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
+        if (hasLyrics(data.karaoke) || hasLyrics(data.synced)) return data;
         continue;
       }
 
@@ -382,7 +382,7 @@ class LyricsContainer extends react.Component {
         finalMode = this.state.lockMode;
       } else {
         // Auto switch (prefer Synced over Unsynced when both are available)
-        const hasLyrics = (v) => Array.isArray(v) ? v.length > 0 : !!v;
+        const hasLyrics = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
         if (hasLyrics(tempState.karaoke)) {
           finalMode = KARAOKE;
         } else if (hasLyrics(tempState.synced)) {
@@ -878,7 +878,7 @@ class LyricsContainer extends react.Component {
       mode = this.state.lockMode;
     } else {
       // Auto switch (prefer Synced over Unsynced when both are available)
-      const hasLyrics = (v) => Array.isArray(v) ? v.length > 0 : !!v;
+      const hasLyrics = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
       if (hasLyrics(this.state.karaoke)) {
         mode = KARAOKE;
       } else if (hasLyrics(this.state.synced)) {
