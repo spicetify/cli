@@ -723,7 +723,7 @@ class LyricsContainer extends react.Component {
 
         this.currentFetchToken += 1;
         this.cacheVersion[targetUri] = (this.cacheVersion[targetUri] || 0) + 1;
-        this.setState({ ...localLyrics, provider: "local", isLoading: false });
+        this.setState({ ...localLyrics, provider: "local", isLoading: false, uri: targetUri });
         CACHE[targetUri] = { ...localLyrics, provider: "local", uri: targetUri };
         this.saveLocalLyrics(targetUri, localLyrics);
 
@@ -764,10 +764,14 @@ class LyricsContainer extends react.Component {
       const prefetchToken = this.currentFetchToken;
       const prefetchVersion = this.cacheVersion[nextInfo.uri] || 0;
       this.tryServices(nextInfo, this.state.explicitMode).then((resp) => {
-        if (resp.provider && this.currentFetchToken === prefetchToken && (this.cacheVersion[nextInfo.uri] || 0) === prefetchVersion) {
+        const discarded = !resp.provider || this.currentFetchToken !== prefetchToken || (this.cacheVersion[nextInfo.uri] || 0) !== prefetchVersion;
+        if (!discarded) {
           // Cache lyrics
           this.cacheVersion[resp.uri] = (this.cacheVersion[resp.uri] || 0) + 1;
           CACHE[resp.uri] = resp;
+        } else if (this.currentFetchToken !== prefetchToken || (this.cacheVersion[nextInfo.uri] || 0) !== prefetchVersion) {
+          // Release ownership so a later retry is not blocked by a stale nextTrackUri
+          if (this.nextTrackUri === nextInfo.uri) this.nextTrackUri = null;
         }
       });
     };
