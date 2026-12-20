@@ -298,7 +298,8 @@ class LyricsContainer extends react.Component {
       if (data.error || (!data.karaoke && !data.synced && !data.unsynced && !data.genius)) continue;
       if (mode === -1) {
         const hasLyrics = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
-        if (!firstFallback && (hasLyrics(data.karaoke) || hasLyrics(data.synced) || hasLyrics(data.unsynced))) firstFallback = data;
+        if (!firstFallback && (hasLyrics(data.karaoke) || hasLyrics(data.synced) || hasLyrics(data.unsynced) || hasLyrics(data.genius)))
+          firstFallback = data;
         if (hasLyrics(data.karaoke) || hasLyrics(data.synced)) return data;
         continue;
       }
@@ -697,6 +698,7 @@ class LyricsContainer extends react.Component {
   processLyricsFromFile(event) {
     const file = event.target.files;
     if (!file.length) return;
+    const targetUri = this.currentTrackUri;
     const reader = new FileReader();
 
     if (file[0].size > 1024 * 1024) {
@@ -717,11 +719,13 @@ class LyricsContainer extends react.Component {
           return;
         }
 
+        if (targetUri !== this.currentTrackUri) return;
+
         this.currentFetchToken += 1;
-        this.cacheVersion[this.currentTrackUri] = (this.cacheVersion[this.currentTrackUri] || 0) + 1;
-        this.setState({ ...localLyrics, provider: "local" });
-        CACHE[this.currentTrackUri] = { ...localLyrics, provider: "local", uri: this.currentTrackUri };
-        this.saveLocalLyrics(this.currentTrackUri, localLyrics);
+        this.cacheVersion[targetUri] = (this.cacheVersion[targetUri] || 0) + 1;
+        this.setState({ ...localLyrics, provider: "local", isLoading: false });
+        CACHE[targetUri] = { ...localLyrics, provider: "local", uri: targetUri };
+        this.saveLocalLyrics(targetUri, localLyrics);
 
         Spicetify.showNotification(`Loaded ${parsedKeys.join(", ")} lyrics from file`);
       } catch (e) {
@@ -755,7 +759,7 @@ class LyricsContainer extends react.Component {
       const nextTrack = queue.queued?.[0] || queue.nextUp?.[0];
       const nextInfo = this.infoFromTrack(nextTrack);
       // Debounce next track fetch
-      if (!nextInfo || nextInfo.uri === this.nextTrackUri) return;
+      if (!nextInfo || nextInfo.uri === this.nextTrackUri || nextInfo.uri === this.currentTrackUri) return;
       this.nextTrackUri = nextInfo.uri;
       const prefetchToken = this.currentFetchToken;
       const prefetchVersion = this.cacheVersion[nextInfo.uri] || 0;
