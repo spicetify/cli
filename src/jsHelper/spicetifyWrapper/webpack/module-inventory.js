@@ -7,7 +7,6 @@ export function getObjectValues(value) {
   }
 }
 
-// A module throws while a chunk it depends on is still loading
 function tryRequire(require, id) {
   try {
     return require(id);

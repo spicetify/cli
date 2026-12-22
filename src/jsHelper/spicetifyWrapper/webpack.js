@@ -20,7 +20,6 @@ void (async function hotloadWebpackModules() {
 
   Spicetify.React = findReactFromWebpack(require);
 
-  // The bindings below read the mounted app
   await waitFor(() => Spicetify.Platform?.History, 100);
   console.log("[spicetifyWrapper] All required webpack modules loaded");
   const inventory = getModuleInventory(require);
