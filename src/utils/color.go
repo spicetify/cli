@@ -136,7 +136,7 @@ func (c color) TerminalRGB() string {
 }
 
 func stringToInt(raw string, base int) int64 {
-	value, err := strconv.ParseInt(raw, base, 0)
+	value, err := strconv.ParseInt(strings.TrimSpace(raw), base, 0)
 	if err != nil {
 		value = 255
 	}
