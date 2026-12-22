@@ -13,20 +13,29 @@ void (async function hotloadWebpackModules() {
   let chunkQueue = getChunkQueue();
   if (!chunkQueue) chunkQueue = await waitFor(getChunkQueue, 50);
 
+  let webpackDidCallback = false;
   // Force all webpack modules to load
-  const require = chunkQueue.push([[Symbol()], {}, (re) => re]);
+  const require = chunkQueue.push([
+    [Symbol()],
+    {},
+    (re) => {
+      // The runtime flushes deferred `O` callbacks right after a pushed chunk's runtime runs, so registering here
+      // runs the callback during this push. Registered after the push, it waited for a later chunk load, which
+      // never comes when Spotify has already loaded every chunk.
+      // https://github.com/webpack/webpack/blob/main/lib/runtime/OnChunksLoadedRuntimeModule.js
+      re.O(
+        null,
+        [],
+        () => {
+          webpackDidCallback = true;
+        },
+        1,
+      );
+      return re;
+    },
+  ]);
   if (!require.m) await waitFor(() => require.m, 50);
   console.log("[spicetifyWrapper] Waiting for required webpack modules to load");
-  let webpackDidCallback = false;
-  // https://github.com/webpack/webpack/blob/main/lib/runtime/OnChunksLoadedRuntimeModule.js
-  require.O(
-    null,
-    [],
-    () => {
-      webpackDidCallback = true;
-    },
-    1,
-  );
 
   Spicetify.React = findReactFromWebpack(require);
 
