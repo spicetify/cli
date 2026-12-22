@@ -194,6 +194,8 @@ class LyricsContainer extends react.Component {
       language: null,
     };
     this.currentTrackUri = "";
+    this.currentFetchToken = 0;
+    this.cacheVersion = {};
     this.nextTrackUri = "";
     this.availableModes = [];
     this.styleVariables = {};
@@ -278,6 +280,7 @@ class LyricsContainer extends react.Component {
   async tryServices(trackInfo, mode = -1) {
     const currentMode = CONFIG.modes[mode] || "";
     let finalData = { ...emptyState, uri: trackInfo.uri };
+    let firstFallback = null;
     for (const id of CONFIG.providersOrder) {
       const service = CONFIG.providers[id];
       if (spotifyVersion >= "1.2.31" && id === "genius") continue;
@@ -294,8 +297,11 @@ class LyricsContainer extends react.Component {
 
       if (data.error || (!data.karaoke && !data.synced && !data.unsynced && !data.genius)) continue;
       if (mode === -1) {
-        finalData = data;
-        return finalData;
+        const hasLyrics = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
+        if (!firstFallback && (hasLyrics(data.karaoke) || hasLyrics(data.synced) || hasLyrics(data.unsynced) || hasLyrics(data.genius)))
+          firstFallback = data;
+        if (hasLyrics(data.karaoke) || hasLyrics(data.synced)) return data;
+        continue;
       }
 
       if (!data[currentMode]) {
@@ -321,15 +327,19 @@ class LyricsContainer extends react.Component {
       return finalData;
     }
 
+    if (mode === -1) return firstFallback || finalData;
     return finalData;
   }
 
   async fetchLyrics(track, mode = -1, refresh = false) {
+    const fetchToken = ++this.currentFetchToken;
     const info = this.infoFromTrack(track);
     if (!info) {
       this.setState({ error: "No track info" });
       return;
     }
+
+    const startCacheVersion = this.cacheVersion[info.uri] || 0;
 
     let isCached = this.lyricsSaved(info.uri);
 
@@ -353,8 +363,16 @@ class LyricsContainer extends react.Component {
       this.setState({ ...emptyState, isLoading: true, isCached: false });
 
       const resp = await this.tryServices(info, mode);
+
+      // Skip CACHE write and setState if a newer fetchLyrics request or a file load
+      // has invalidated this lookup since it began.
+      if (fetchToken !== this.currentFetchToken || (this.cacheVersion[info.uri] || 0) !== startCacheVersion) {
+        return;
+      }
+
       if (resp.provider) {
         // Cache lyrics
+        this.cacheVersion[resp.uri] = (this.cacheVersion[resp.uri] || 0) + 1;
         CACHE[resp.uri] = resp;
       }
 
@@ -377,14 +395,15 @@ class LyricsContainer extends react.Component {
       } else if (this.state.lockMode !== -1) {
         finalMode = this.state.lockMode;
       } else {
-        // Auto switch
-        if (tempState.karaoke) {
+        // Auto switch (prefer Synced over Unsynced when both are available)
+        const hasLyrics = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
+        if (hasLyrics(tempState.karaoke)) {
           finalMode = KARAOKE;
-        } else if (tempState.synced) {
+        } else if (hasLyrics(tempState.synced)) {
           finalMode = SYNCED;
-        } else if (tempState.unsynced) {
+        } else if (hasLyrics(tempState.unsynced)) {
           finalMode = UNSYNCED;
-        } else if (tempState.genius) {
+        } else if (hasLyrics(tempState.genius)) {
           finalMode = GENIUS;
         }
       }
@@ -679,6 +698,7 @@ class LyricsContainer extends react.Component {
   processLyricsFromFile(event) {
     const file = event.target.files;
     if (!file.length) return;
+    const targetUri = this.currentTrackUri;
     const reader = new FileReader();
 
     if (file[0].size > 1024 * 1024) {
@@ -699,9 +719,13 @@ class LyricsContainer extends react.Component {
           return;
         }
 
-        this.setState({ ...localLyrics, provider: "local" });
-        CACHE[this.currentTrackUri] = { ...localLyrics, provider: "local", uri: this.currentTrackUri };
-        this.saveLocalLyrics(this.currentTrackUri, localLyrics);
+        if (targetUri !== this.currentTrackUri) return;
+
+        this.currentFetchToken += 1;
+        this.cacheVersion[targetUri] = (this.cacheVersion[targetUri] || 0) + 1;
+        this.setState({ ...localLyrics, provider: "local", isLoading: false, uri: targetUri });
+        CACHE[targetUri] = { ...localLyrics, provider: "local", uri: targetUri };
+        this.saveLocalLyrics(targetUri, localLyrics);
 
         Spicetify.showNotification(`Loaded ${parsedKeys.join(", ")} lyrics from file`);
       } catch (e) {
@@ -735,12 +759,19 @@ class LyricsContainer extends react.Component {
       const nextTrack = queue.queued?.[0] || queue.nextUp?.[0];
       const nextInfo = this.infoFromTrack(nextTrack);
       // Debounce next track fetch
-      if (!nextInfo || nextInfo.uri === this.nextTrackUri) return;
+      if (!nextInfo || nextInfo.uri === this.nextTrackUri || nextInfo.uri === this.currentTrackUri) return;
       this.nextTrackUri = nextInfo.uri;
+      const prefetchToken = this.currentFetchToken;
+      const prefetchVersion = this.cacheVersion[nextInfo.uri] || 0;
       this.tryServices(nextInfo, this.state.explicitMode).then((resp) => {
-        if (resp.provider) {
+        const discarded = !resp.provider || this.currentFetchToken !== prefetchToken || (this.cacheVersion[nextInfo.uri] || 0) !== prefetchVersion;
+        if (!discarded) {
           // Cache lyrics
+          this.cacheVersion[resp.uri] = (this.cacheVersion[resp.uri] || 0) + 1;
           CACHE[resp.uri] = resp;
+        } else if (this.currentFetchToken !== prefetchToken || (this.cacheVersion[nextInfo.uri] || 0) !== prefetchVersion) {
+          // Release ownership so a later retry is not blocked by a stale nextTrackUri
+          if (this.nextTrackUri === nextInfo.uri) this.nextTrackUri = null;
         }
       });
     };
@@ -872,14 +903,15 @@ class LyricsContainer extends react.Component {
     } else if (this.state.lockMode !== -1) {
       mode = this.state.lockMode;
     } else {
-      // Auto switch
-      if (this.state.karaoke) {
+      // Auto switch (prefer Synced over Unsynced when both are available)
+      const hasLyrics = (v) => (Array.isArray(v) ? v.length > 0 : !!v);
+      if (hasLyrics(this.state.karaoke)) {
         mode = KARAOKE;
-      } else if (this.state.synced) {
+      } else if (hasLyrics(this.state.synced)) {
         mode = SYNCED;
-      } else if (this.state.unsynced) {
+      } else if (hasLyrics(this.state.unsynced)) {
         mode = UNSYNCED;
-      } else if (this.state.genius) {
+      } else if (hasLyrics(this.state.genius)) {
         mode = GENIUS;
       }
     }
