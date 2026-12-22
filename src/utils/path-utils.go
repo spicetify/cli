@@ -2,6 +2,7 @@ package utils
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,8 +14,11 @@ func MigrateConfigFolder() {
 	if runtime.GOOS == "windows" {
 		source := filepath.Join(os.Getenv("USERPROFILE"), ".spicetify")
 		if _, err := os.Stat(source); err == nil {
-			spinner, _ := Spinner.Start("Migrating config folder")
 			destination := GetSpicetifyFolder()
+			if !needsMigration(source, destination) {
+				return
+			}
+			spinner, _ := Spinner.Start("Migrating config folder")
 			err := Copy(source, destination, true, nil)
 			if err != nil {
 				spinner.Fail("Failed to migrate config folder")
@@ -32,16 +36,8 @@ func MigrateFolders() {
 
 	if _, err := os.Stat(backupPath); err == nil {
 		newBackupPath := GetStateFolder("Backup")
-		oldAbs, err := filepath.Abs(backupPath)
-		if err != nil {
-			Fatal(err)
-		}
-		newAbs, err := filepath.Abs(newBackupPath)
-		if err != nil {
-			Fatal(err)
-		}
 
-		if oldAbs != newAbs {
+		if needsMigration(backupPath, newBackupPath) {
 			spinner, _ := Spinner.Start("Migrating backup folder")
 			err := Copy(backupPath, newBackupPath, true, nil)
 			if err != nil {
@@ -55,15 +51,8 @@ func MigrateFolders() {
 
 	if _, err := os.Stat(extractedPath); err == nil {
 		newExtractedPath := GetStateFolder("Extracted")
-		oldAbs, err := filepath.Abs(extractedPath)
-		if err != nil {
-			Fatal(err)
-		}
-		newAbs, err := filepath.Abs(newExtractedPath)
-		if err != nil {
-			Fatal(err)
-		}
-		if oldAbs != newAbs {
+
+		if needsMigration(extractedPath, newExtractedPath) {
 			spinner, _ := Spinner.Start("Migrating extracted folder")
 			err := Copy(extractedPath, newExtractedPath, true, nil)
 			if err != nil {
@@ -72,6 +61,43 @@ func MigrateFolders() {
 			}
 			os.RemoveAll(extractedPath)
 			spinner.Success("Migrated extracted folder")
+		}
+	}
+}
+
+// needsMigration reports whether source must be moved to dest. It is false when
+// both are the same folder on disk, also through a link or another letter case.
+// It stops when dest is below source, because the move would delete both.
+func needsMigration(source, dest string) bool {
+	source, err := filepath.Abs(source)
+	if err != nil {
+		Fatal(err)
+	}
+	dest, err = filepath.Abs(dest)
+	if err != nil {
+		Fatal(err)
+	}
+	if source == dest {
+		return false
+	}
+
+	sourceInfo, err := os.Stat(source)
+	if err != nil {
+		Fatal(err)
+	}
+	for dir := dest; ; dir = filepath.Dir(dir) {
+		info, err := os.Stat(dir)
+		if err != nil {
+			Fatal(err)
+		}
+		if os.SameFile(info, sourceInfo) {
+			if dir == dest {
+				return false
+			}
+			Fatal(fmt.Errorf("cannot move %s into %s, which is inside it", source, dest))
+		}
+		if dir == filepath.Dir(dir) {
+			return true
 		}
 	}
 }
