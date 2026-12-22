@@ -518,6 +518,39 @@
     return array.filter(Boolean);
   }
 
+  // When another context is started after a shuffle, Spotify keeps the rest of our list as queued tracks
+  // and does not load the new context. Remove exactly those tracks once the user leaves the shuffle.
+  let shuffledTracks = null;
+
+  function getLeftovers(tracks) {
+    const nextTracks = Spicetify.Platform.PlayerAPI._queue._queue?.nextTracks ?? [];
+    return nextTracks
+      .filter(({ contextTrack }) => contextTrack?.metadata?.is_queued === "true" && tracks.has(contextTrack.uri))
+      .map(({ contextTrack }) => ({ uri: contextTrack.uri, uid: contextTrack.uid }));
+  }
+
+  async function removeLeftovers() {
+    const tracks = shuffledTracks;
+    if (!tracks || tracks.has(Spicetify.Player.data?.item?.uri)) return;
+
+    // Spotify flags them shortly after the context change and only shows part of a long queue, so remove in rounds
+    const removed = new Set();
+    for (let i = 0; i < 20; i++) {
+      if (shuffledTracks !== tracks) return;
+      const leftovers = getLeftovers(tracks).filter(({ uid }) => !removed.has(uid));
+      if (leftovers.length) {
+        for (const { uid } of leftovers) removed.add(uid);
+        await Spicetify.Platform.PlayerAPI.removeFromQueue(leftovers);
+      } else if (removed.size && !getLeftovers(tracks).length) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (shuffledTracks === tracks) shuffledTracks = null;
+  }
+
+  Spicetify.Player.addEventListener("songchange", () => setTimeout(() => removeLeftovers().catch(console.error), 600));
+
   async function Queue(list, context, type) {
     const count = list.length;
 
@@ -556,6 +589,7 @@
       });
     }
 
+    shuffledTracks = new Set(list);
     Spicetify.Player.next();
 
     switch (type) {
