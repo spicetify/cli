@@ -15,7 +15,7 @@ func MigrateConfigFolder() {
 		source := filepath.Join(os.Getenv("USERPROFILE"), ".spicetify")
 		if _, err := os.Stat(source); err == nil {
 			destination := GetSpicetifyFolder()
-			if !needsMigration(source, destination) {
+			if same, below := compareFolders(source, destination); same || below {
 				return
 			}
 			spinner, _ := Spinner.Start("Migrating config folder")
@@ -65,41 +65,52 @@ func MigrateFolders() {
 	}
 }
 
-// needsMigration reports whether source must be moved to dest. It is false when
-// both are the same folder on disk, also through a link or another letter case.
-// It stops when dest is below source, because the move would delete both.
-func needsMigration(source, dest string) bool {
-	source, err := filepath.Abs(source)
-	if err != nil {
-		Fatal(err)
-	}
-	dest, err = filepath.Abs(dest)
-	if err != nil {
-		Fatal(err)
-	}
-	if source == dest {
-		return false
-	}
-
+// compareFolders reports whether dest is source, or a folder below it. A move
+// from source to dest would delete the files in both cases. It compares the
+// folders on disk, so links and other letter case match too.
+func compareFolders(source, dest string) (same, below bool) {
 	sourceInfo, err := os.Stat(source)
 	if err != nil {
 		Fatal(err)
 	}
-	for dir := dest; ; dir = filepath.Dir(dir) {
-		info, err := os.Stat(dir)
-		if err != nil {
-			Fatal(err)
+	destInfo, err := os.Stat(dest)
+	if err != nil {
+		Fatal(err)
+	}
+	if os.SameFile(destInfo, sourceInfo) {
+		return true, false
+	}
+
+	dir, err := filepath.Abs(dest)
+	if err != nil {
+		Fatal(err)
+	}
+	for {
+		if info, err := os.Stat(dir); err == nil && os.SameFile(info, sourceInfo) {
+			return false, true
 		}
-		if os.SameFile(info, sourceInfo) {
-			if dir == dest {
-				return false
+		if target, err := os.Readlink(dir); err == nil {
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(dir), target)
 			}
-			Fatal(fmt.Errorf("cannot move %s into %s, which is inside it", source, dest))
+			dir = target
+			continue
 		}
 		if dir == filepath.Dir(dir) {
-			return true
+			return false, false
 		}
+		dir = filepath.Dir(dir)
 	}
+}
+
+// needsMigration reports whether source must be moved to dest. It stops when
+// dest is below source, because the files are not where the caller needs them.
+func needsMigration(source, dest string) bool {
+	same, below := compareFolders(source, dest)
+	if below {
+		Fatal(fmt.Errorf("cannot move %s into %s, which is inside it", source, dest))
+	}
+	return !same
 }
 
 func ReplaceEnvVarsInString(input string) string {
