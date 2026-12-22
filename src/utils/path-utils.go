@@ -3,6 +3,7 @@ package utils
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -66,41 +67,32 @@ func MigrateFolders() {
 }
 
 // compareFolders reports whether dest is source, or a folder below it. A move
-// from source to dest would delete the files in both cases. It compares the
-// folders on disk, so links and other letter case match too.
+// from source to dest would delete the files in both cases. It looks for dest
+// in the tree on disk, so links and other letter case do not matter.
 func compareFolders(source, dest string) (same, below bool) {
-	sourceInfo, err := os.Stat(source)
-	if err != nil {
-		Fatal(err)
-	}
 	destInfo, err := os.Stat(dest)
 	if err != nil {
 		Fatal(err)
 	}
-	if os.SameFile(destInfo, sourceInfo) {
-		return true, false
-	}
-
-	dir, err := filepath.Abs(dest)
+	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || (path != source && !entry.IsDir()) {
+			return err
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if os.SameFile(info, destInfo) {
+			same = path == source
+			below = !same
+			return filepath.SkipAll
+		}
+		return nil
+	})
 	if err != nil {
 		Fatal(err)
 	}
-	for {
-		if info, err := os.Stat(dir); err == nil && os.SameFile(info, sourceInfo) {
-			return false, true
-		}
-		if target, err := os.Readlink(dir); err == nil {
-			if !filepath.IsAbs(target) {
-				target = filepath.Join(filepath.Dir(dir), target)
-			}
-			dir = target
-			continue
-		}
-		if dir == filepath.Dir(dir) {
-			return false, false
-		}
-		dir = filepath.Dir(dir)
-	}
+	return same, below
 }
 
 // needsMigration reports whether source must be moved to dest. It stops when
