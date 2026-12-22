@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -66,6 +67,9 @@ func ParseConfig(configPath string) Config {
 		configPath)
 
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			Fatal(fmt.Errorf("cannot load %s, fix or delete this file: %w", configPath, err))
+		}
 		defaultConfig := config{
 			path:    configPath,
 			content: getDefaultConfig(),
