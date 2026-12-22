@@ -5,11 +5,9 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"sync"
 
 	colorable "github.com/mattn/go-colorable"
@@ -279,25 +277,24 @@ func main() {
 
 	utils.PrintBold("spicetify v" + version)
 	if slices.Contains(commands, "upgrade") || slices.Contains(commands, "update") {
-		updateStatus := cmd.Update(version)
-		spotifyPath := filepath.Join(cmd.GetSpotifyPath(), "Apps")
+		// Update renames the running binary, so get its path first
 		ex, err := os.Executable()
 		if err != nil {
 			ex = "spicetify"
 		}
+		updateStatus := cmd.Update(version)
+		spotifyPath := filepath.Join(cmd.GetSpotifyPath(), "Apps")
 
 		if updateStatus {
 			spotStat := spotifystatus.Get(spotifyPath)
-			cmds := []string{"backup", "apply"}
-			if !spotStat.IsBackupable() {
-				cmds = append([]string{"restore"}, cmds...)
+			childFlags := slices.Clone(flags)
+			if bypassAdminCheck {
+				childFlags = append(childFlags, "--bypass-admin")
 			}
-
-			cmd := exec.Command(ex, cmds...)
-			utils.CmdScanner(cmd)
-
-			cmd = exec.Command(ex, strings.Join(commands[:], " "))
-			utils.CmdScanner(cmd)
+			if err := cmd.ReapplyAfterUpdate(ex, childFlags, commands, !spotStat.IsBackupable()); err != nil {
+				utils.PrintError("Spicetify was updated, but re-applying failed")
+				utils.Fatal(err)
+			}
 		}
 
 		spotStat := spotifystatus.Get(spotifyPath)

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"github.com/spicetify/cli/src/utils"
 )
@@ -110,6 +111,29 @@ func Update(currentVersion string) bool {
 	utils.CheckExistAndDelete(exeOld)
 	utils.PrintSuccess("Successfully updated Spicetify to v" + tagName)
 	return true
+}
+
+// ReapplyAfterUpdate backs up and applies with the new binary, then re-runs
+// the original commands.
+func ReapplyAfterUpdate(exe string, flags, commands []string, restore bool) error {
+	apply := []string{"backup", "apply"}
+	if restore {
+		apply = append([]string{"restore"}, apply...)
+	}
+
+	for _, args := range [][]string{apply, commands} {
+		cmd := exec.Command(exe, slices.Concat(flags, args)...)
+		cmd.Stdin = os.Stdin
+		cmd.Stderr = os.Stderr
+		// os.Stdout is nil in quiet mode
+		if os.Stdout != nil {
+			cmd.Stdout = os.Stdout
+		}
+		if err := cmd.Run(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func permissionError(err error) {
