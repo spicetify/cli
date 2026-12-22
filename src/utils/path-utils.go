@@ -74,23 +74,31 @@ func compareFolders(source, dest string) (same, below bool) {
 	if err != nil {
 		Fatal(err)
 	}
-	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || (path != source && !entry.IsDir()) {
-			return err
+	// The separator at the end makes WalkDir go into a source that is a link.
+	root := source + string(filepath.Separator)
+	var walkErr error
+	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			return nil
 		}
-		info, err := os.Stat(path)
+		var info fs.FileInfo
+		if err == nil {
+			info, err = os.Stat(path)
+		}
 		if err != nil {
-			return err
+			// dest can still be in a different folder.
+			walkErr = err
+			return filepath.SkipDir
 		}
 		if os.SameFile(info, destInfo) {
-			same = path == source
+			same = path == root
 			below = !same
 			return filepath.SkipAll
 		}
 		return nil
 	})
-	if err != nil {
-		Fatal(err)
+	if walkErr != nil && !same && !below {
+		Fatal(walkErr)
 	}
 	return same, below
 }
