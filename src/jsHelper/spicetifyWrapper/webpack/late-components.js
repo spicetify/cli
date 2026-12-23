@@ -11,7 +11,7 @@ function hasComponent(component) {
 }
 
 function hasLateComponents() {
-  return LATE_COMPONENTS.every(hasComponent);
+  return Spicetify.ReactHook.useExtractedColor !== undefined && LATE_COMPONENTS.every(hasComponent);
 }
 
 export function waitForLateComponents({ require, refreshNavLinks }) {
@@ -31,6 +31,10 @@ export function waitForLateComponents({ require, refreshNavLinks }) {
     for (const [name, component] of Object.entries(discoveredCards))
       if (Spicetify.ReactComponent.Cards[name] === undefined) Spicetify.ReactComponent.Cards[name] = component;
 
+    if (!Spicetify.ReactHook.useExtractedColor)
+      Spicetify.ReactHook.useExtractedColor = newFunctionModules.find(
+        (m) => fnStr(m).includes("extracted-color") || (fnStr(m).includes("colorRaw") && fnStr(m).includes("useEffect")),
+      );
     if (!Spicetify.ReactComponent.Slider)
       Spicetify.ReactComponent.Slider = wrapProvider(newFunctionModules.find((m) => fnStr(m).includes("progressBarRef")));
     if (!Spicetify.ReactComponent.Toggle)
