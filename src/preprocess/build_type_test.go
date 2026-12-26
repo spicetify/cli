@@ -12,6 +12,7 @@ func TestDetectBuildType(t *testing.T) {
 	}{
 		{"next to CEF version", "\x00Release Build\x00" + cef + "\x00", "Release"},
 		{"non-release next to CEF version", "\x00Master Build\x00" + cef + "\x00", "Master"},
+		{"next to CEF version wins over standalone", "\x00Master Build " + cef + "\x00Release Build\x00", "Master"},
 		{"standalone after CEF version", "PR BuildH9\n\x00" + cef + "\x00\n\x00Release Build\x00", "Release"},
 		{"standalone non-release", "\x00" + cef + "\x00\n\x00Master Build\x00", "Master"},
 		{"only inside machine code", "u\x03PR BuildH9\n\x00" + cef + "\x00", ""},
