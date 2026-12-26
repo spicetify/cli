@@ -1,6 +1,7 @@
 package preprocess
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1126,25 +1127,46 @@ func exposeAPIs_vendor(input string) string {
 	return applyPatches(input, vendorPatches)
 }
 
+// detectBuildType returns the build type embedded in the Spotify binary, or an
+// empty string if it is missing or ambiguous.
+func detectBuildType(binary []byte) string {
+	if match := buildRegex.FindSubmatch(binary); match != nil {
+		return string(match[1])
+	}
+
+	// As of Spotify 1.3.14 the build type is not stored next to the CEF
+	// version. The other build types may still appear inside machine code, so
+	// only accept a complete NUL-delimited string.
+	buildType := ""
+	for _, candidate := range []string{"Master", "Release", "PR", "Local"} {
+		if !bytes.Contains(binary, []byte("\x00"+candidate+" Build\x00")) {
+			continue
+		}
+		if buildType != "" {
+			return ""
+		}
+		buildType = candidate
+	}
+	return buildType
+}
+
 func validateReleaseBuild(spotifyBinaryPath string) error {
 	fileContent, err := os.ReadFile(spotifyBinaryPath)
 	if err != nil {
 		return fmt.Errorf("could not read %s: %w", filepath.Base(spotifyBinaryPath), err)
 	}
 
-	matches := buildRegex.FindSubmatch(fileContent)
-
-	if len(matches) == 0 {
+	buildType := detectBuildType(fileContent)
+	if buildType == "" {
 		utils.PrintWarning(fmt.Sprintf("Could not detect Spotify build type in %s, skipping validation", filepath.Base(spotifyBinaryPath)))
 		return nil
 	}
 
-	buildType := string(matches[1])
 	if buildType != "Release" {
 		return fmt.Errorf("detected %s Spotify build! spicetify works only on Release builds. Please install latest Release version of Spotify", buildType)
 	}
 
-	utils.PrintSuccess(fmt.Sprintf("Spotify's build type is %s. Continuing...", string(matches[1])))
+	utils.PrintSuccess(fmt.Sprintf("Spotify's build type is %s. Continuing...", buildType))
 	return nil
 }
 
