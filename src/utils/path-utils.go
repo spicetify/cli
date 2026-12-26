@@ -131,7 +131,7 @@ func GetStateFolder(name string) string {
 	defer func() { CheckExistAndCreate(result) }()
 
 	if isAvailable && len(result) > 0 {
-		return result
+		return GetSubFolder(result, name)
 	}
 
 	if runtime.GOOS == "windows" {
