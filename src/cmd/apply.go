@@ -15,8 +15,6 @@ import (
 
 // Apply .
 func Apply(spicetifyVersion string) {
-	utils.MigrateConfigFolder()
-
 	backupSpicetifyVersion := backupSection.Key("with").MustString("")
 	if spicetifyVersion != backupSpicetifyVersion {
 		utils.PrintInfo(`Preprocessed Spotify data is outdated. Please run "spicetify restore backup apply" to receive new features and bug fixes`)
