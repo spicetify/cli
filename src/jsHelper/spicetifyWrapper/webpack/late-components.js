@@ -1,7 +1,7 @@
 import { fnStr } from "../shared/string.js";
 import { cardName, cardTypes, findBaseCards, findCards } from "./cards.js";
 import { findDropdownComponent, wrapProvider } from "./component-resolvers.js";
-import { createModuleInventoryScanner } from "./module-inventory.js";
+import { createModuleInventoryScanner, getObjectValues } from "./module-inventory.js";
 
 const cardComponentNames = ["FeatureCard", "Hero", "CardImage", ...cardTypes.map(cardName)];
 const LATE_COMPONENTS = ["Slider", "Dropdown", "Toggle", ...cardComponentNames.map((name) => `Cards.${name}`)];
@@ -40,7 +40,7 @@ export function waitForLateComponents({ require, refreshNavLinks }) {
     if (!Spicetify.ReactComponent.Toggle) {
       const toggleChunk = newChunks.find(([, value]) => fnStr(value).includes("onSelected") && fnStr(value).includes('type:"checkbox"'));
       if (toggleChunk) {
-        Spicetify.ReactComponent.Toggle = Object.values(require(toggleChunk[0]))[0].render;
+        Spicetify.ReactComponent.Toggle = getObjectValues(require(toggleChunk[0]))[0]?.render;
       }
     }
 
