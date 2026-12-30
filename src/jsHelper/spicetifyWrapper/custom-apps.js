@@ -84,7 +84,6 @@ function NavLinksRenderer({ list, isTouchScreenUi }) {
 		-webkit-app-region: no-drag;
 	}
 
-	/* Leave room for the hover scale, the scroller clips its overflow */
 	.custom-navlinks-scrollable_container .spicetify-sc-contentArea {
 		margin: -2px;
 	}
