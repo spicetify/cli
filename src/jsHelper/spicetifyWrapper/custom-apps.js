@@ -84,6 +84,19 @@ function NavLinksRenderer({ list, isTouchScreenUi }) {
 		-webkit-app-region: no-drag;
 	}
 
+	.custom-navlinks-scrollable_container .spicetify-sc-contentArea {
+		margin: -2px;
+	}
+
+	.custom-navlinks-scrollable_container .spicetify-sc-scroller {
+		box-sizing: border-box;
+		padding: 2px;
+	}
+
+	.custom-navlinks-scrollable_container .spicetify-sc-carousel {
+		margin: 2px;
+	}
+
 	.custom-navlinks-scrollable_container div[role="presentation"] > *:not(:last-child) {
 		margin-inline-end: 8px;
 	}
