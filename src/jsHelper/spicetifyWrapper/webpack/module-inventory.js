@@ -7,9 +7,17 @@ export function getObjectValues(value) {
   }
 }
 
+function tryRequire(require, id) {
+  try {
+    return require(id);
+  } catch {
+    return undefined;
+  }
+}
+
 export function getModuleInventory(require) {
   const chunks = Object.entries(require.m);
-  const cache = Object.keys(require.m).map((id) => require(id));
+  const cache = Object.keys(require.m).map((id) => tryRequire(require, id));
   const webpackFactories = new Set(Object.values(require.m));
   const modules = cache.flatMap(getObjectValues);
   const functionModules = modules.flatMap((module) => {
@@ -47,7 +55,7 @@ export function createModuleInventoryScanner() {
         chunks.push(chunkEntry);
         newChunks.push(chunkEntry);
 
-        const exported = require(id);
+        const exported = tryRequire(require, id);
         cache.push(exported);
 
         for (const value of getObjectValues(exported)) {

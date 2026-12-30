@@ -70,9 +70,6 @@ export function createSpicetifyBindings({
     }),
     ReactHook: {
       DragHandler: functionModules.find((m) => fnStr(m).includes("dataTransfer") && fnStr(m).includes("data-dragging")),
-      useExtractedColor: functionModules.find(
-        (m) => fnStr(m).includes("extracted-color") || (fnStr(m).includes("colorRaw") && fnStr(m).includes("useEffect")),
-      ),
     },
     ReactQuery: findReactQuery({ cache, modules, functionModules }),
     ReactFlipToolkit: {
