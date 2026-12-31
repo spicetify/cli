@@ -359,6 +359,7 @@
 
   async function scanForTracksFromAlbums(res, artistName, type) {
     const allTracks = [];
+    artistFetchTypeCount[type] = 0;
 
     for (const album of res) {
       let albumRes;
@@ -428,11 +429,7 @@
   async function fetchArtistLikedTracks(uri) {
     const artistRes = await Spicetify.CosmosAsync.get(`sp://core-collection/unstable/@/list/tracks/artist/${uri}?responseFormat=protobufJson`);
 
-    const allTracks = artistRes.item?.map((artistTrack) => {
-      if (artistTrack.trackMetadata.playable) return artistTrack.trackMetadata.link;
-    });
-
-    return allTracks ?? [];
+    return (artistRes.item ?? []).filter(({ trackMetadata }) => trackMetadata.playable).map(({ trackMetadata }) => trackMetadata.link);
   }
 
   async function fetchArtistTopTenTracks(uri) {
@@ -460,13 +457,10 @@
   }
 
   function fetchQueue() {
-    const { _queueState } = Spicetify.Platform.PlayerAPI._queue;
-    const nextUp = _queueState.nextUp.map((track) => track.uri);
-    const queued = _queueState.queued.map((track) => track.uri);
-    const array = [...new Set([...nextUp, ...queued])];
-    const current = _queueState.current?.uri;
-    if (current) array.push(current);
-    return array;
+    const { nextUp, queued, current } = Spicetify.Platform.PlayerAPI._queue._queueState;
+    const tracks = [...nextUp, ...queued];
+    if (current) tracks.push(current);
+    return [...new Set(tracks.map((track) => track.uri))];
   }
 
   async function fetchCollection(uriObj) {
@@ -518,45 +512,15 @@
     return array.filter(Boolean);
   }
 
-  async function Queue(list, context, type) {
+  async function playShuffled(list, type) {
     const count = list.length;
 
-    // Delimits the end of our list, as Spotify may add new context tracks to the queue
-    list.push("spotify:delimiter");
-
-    const { _queue, _client } = Spicetify.Platform.PlayerAPI._queue;
-    const { prevTracks, queueRevision } = _queue;
-
-    // Format tracks with default values
-    const nextTracks = list.map((uri) => ({
-      contextTrack: {
-        uri,
-        uid: "",
-        metadata: {
-          is_queued: "false",
-        },
-      },
-      removed: [],
-      blocked: [],
-      provider: "context",
-    }));
-
-    // Lowest level setQueue method from vendor~xpui.js
-    _client.setQueue({
-      nextTracks,
-      prevTracks,
-      queueRevision,
-    });
-
-    if (context) {
-      const { sessionId } = Spicetify.Platform.PlayerAPI.getState();
-      Spicetify.Platform.PlayerAPI.updateContext(sessionId, {
-        uri: context,
-        url: `context://${context}`,
-      });
-    }
-
-    Spicetify.Player.next();
+    // Spotify ignores `pages` and reloads the original order when given a real context URI
+    await Spicetify.Platform.PlayerAPI.play(
+      { uri: "spotify:internal:shuffle-plus", pages: [{ items: list.map((uri) => ({ uri })) }] },
+      { featureIdentifier: "shuffle-plus" },
+      { skipTo: { index: 0 }, shuffle: false },
+    );
 
     switch (type) {
       case Type.ARTIST:
@@ -581,24 +545,31 @@
       default:
         Spicetify.showNotification(`Shuffled ${count} Songs`);
     }
+  }
 
-    artistFetchTypeCount.album = 0;
-    artistFetchTypeCount.single = 0;
+  async function playShuffledQueue(list) {
+    const { PlayerAPI } = Spicetify.Platform;
+    const queued = PlayerAPI._queue._queueState.queued.map(({ uri }) => ({ uri, uid: null }));
+
+    await PlayerAPI.clearQueue();
+    try {
+      await playShuffled(list, null);
+    } catch (error) {
+      for (const track of queued) await PlayerAPI.addToQueue([track]);
+      throw error;
+    }
   }
 
   async function fetchAndPlay(rawUri) {
     let list;
-    let context;
     let type = null;
     let uri;
 
     try {
       if (rawUri === "queue") {
         list = fetchQueue();
-        context = null;
       } else if (typeof rawUri === "object") {
         list = rawUri;
-        context = null;
       } else {
         const uriObj = Spicetify.URI.fromString(rawUri);
         type = uriObj.type;
@@ -635,19 +606,15 @@
             list = await fetchShows(uri);
             break;
         }
-
-        if (!list?.length) {
-          Spicetify.showNotification("Nothing to play", true);
-          return;
-        }
-
-        context = rawUri;
-        if (type === "folder" || type === "collection" || type === "local") {
-          context = null;
-        }
       }
 
-      await Queue(shuffle(list), context, type);
+      if (!list?.length) {
+        Spicetify.showNotification("Nothing to play", true);
+        return;
+      }
+
+      if (rawUri === "queue") await playShuffledQueue(shuffle(list));
+      else await playShuffled(shuffle(list), type);
     } catch (error) {
       Spicetify.showNotification(String(error), true);
       console.error(error);
