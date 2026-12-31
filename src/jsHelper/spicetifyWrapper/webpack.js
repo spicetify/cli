@@ -2,7 +2,7 @@ import { refreshNavLinks } from "./custom-apps.js";
 import { waitFor } from "./shared/async.js";
 import { exposeReactComponentsUI } from "./webpack/component-resolvers.js";
 import { waitForLateComponents } from "./webpack/late-components.js";
-import { getModuleInventory, groupBy } from "./webpack/module-inventory.js";
+import { getModuleInventory, groupBy, hasPendingChunks } from "./webpack/module-inventory.js";
 import { exposeRuntimeResolvers } from "./webpack/runtime-resolvers.js";
 import { createScrollableContainer } from "./webpack/scrollable-container.js";
 import { createSpicetifyBindings, findReact, findReactFromWebpack } from "./webpack/spicetify-bindings.js";
@@ -13,7 +13,6 @@ void (async function hotloadWebpackModules() {
   let chunkQueue = getChunkQueue();
   if (!chunkQueue) chunkQueue = await waitFor(getChunkQueue, 50);
 
-  // Force all webpack modules to load
   const require = chunkQueue.push([[Symbol()], {}, (re) => re]);
   if (!require.m) await waitFor(() => require.m, 50);
   console.log("[spicetifyWrapper] Waiting for required webpack modules to load");
@@ -21,6 +20,7 @@ void (async function hotloadWebpackModules() {
   Spicetify.React = findReactFromWebpack(require);
 
   await waitFor(() => Spicetify.Platform?.History, 100);
+  await waitFor(() => !hasPendingChunks(), 50);
   console.log("[spicetifyWrapper] All required webpack modules loaded");
   const inventory = getModuleInventory(require);
   const chunks = inventory.chunks;

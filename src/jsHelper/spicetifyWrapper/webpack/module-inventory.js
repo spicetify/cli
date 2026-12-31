@@ -7,10 +7,15 @@ export function getObjectValues(value) {
   }
 }
 
+export function hasPendingChunks() {
+  return [...document.head.querySelectorAll("script")].some((script) => script.timeout !== undefined);
+}
+
 function tryRequire(require, id) {
   try {
     return require(id);
-  } catch {
+  } catch (err) {
+    console.warn(`[spicetifyWrapper] Webpack module ${id} threw while loading`, err);
     return undefined;
   }
 }
