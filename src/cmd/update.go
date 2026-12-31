@@ -113,27 +113,21 @@ func Update(currentVersion string) bool {
 	return true
 }
 
-// ReapplyAfterUpdate backs up and applies with the new binary, then re-runs
-// the original commands.
-func ReapplyAfterUpdate(exe string, flags, commands []string, restore bool) error {
-	apply := []string{"backup", "apply"}
+// ReapplyAfterUpdate backs up and applies with the new binary
+func ReapplyAfterUpdate(exe string, flags []string, restore bool) error {
+	commands := []string{"backup", "apply"}
 	if restore {
-		apply = append([]string{"restore"}, apply...)
+		commands = []string{"restore", "backup", "apply"}
 	}
 
-	for _, args := range [][]string{apply, commands} {
-		cmd := exec.Command(exe, slices.Concat(flags, args)...)
-		cmd.Stdin = os.Stdin
-		cmd.Stderr = os.Stderr
-		// os.Stdout is nil in quiet mode
-		if os.Stdout != nil {
-			cmd.Stdout = os.Stdout
-		}
-		if err := cmd.Run(); err != nil {
-			return err
-		}
+	cmd := exec.Command(exe, slices.Concat(flags, commands)...)
+	cmd.Stdin = os.Stdin
+	cmd.Stderr = os.Stderr
+	// os.Stdout is nil in quiet mode
+	if os.Stdout != nil {
+		cmd.Stdout = os.Stdout
 	}
-	return nil
+	return cmd.Run()
 }
 
 func permissionError(err error) {

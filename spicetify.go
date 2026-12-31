@@ -291,7 +291,7 @@ func main() {
 			if bypassAdminCheck {
 				childFlags = append(childFlags, "--bypass-admin")
 			}
-			if err := cmd.ReapplyAfterUpdate(ex, childFlags, commands, !spotStat.IsBackupable()); err != nil {
+			if err := cmd.ReapplyAfterUpdate(ex, childFlags, !spotStat.IsBackupable()); err != nil {
 				utils.PrintError("Spicetify was updated, but re-applying failed")
 				utils.Fatal(err)
 			}
