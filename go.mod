@@ -7,7 +7,7 @@ require (
 	github.com/mattn/go-colorable v0.1.16
 	github.com/pterm/pterm v0.12.84
 	golang.org/x/net v0.63.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
