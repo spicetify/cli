@@ -240,7 +240,7 @@
   }
 
   function setWidgetState(state, hidden = false) {
-    hidden ? widget.deregister() : enableWidget && widget.register();
+    hidden ? widget.deregister() : enableWidget && trashbinStatus && widget.register();
     widget.active = !!state;
     widget.label = state ? UNTHROW_TEXT : THROW_TEXT;
   }
